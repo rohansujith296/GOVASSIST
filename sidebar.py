@@ -1,5 +1,6 @@
 import streamlit as st
 from config.settings import DEPARTMENTS
+from database.chat_history import ChatHistory
 
 def render_sidebar():
     """Render sidebar navigation"""
@@ -43,16 +44,52 @@ def render_sidebar():
         
         # Feedback
         st.markdown("### 📝 Feedback")
+
+        rating = st.slider(
+            "Rate your experience",
+            min_value=1,
+            max_value=5,
+            value=5,
+            help="1 = Poor, 5 = Excellent"
+        )
+
         feedback = st.text_area(
             "Share your experience",
             placeholder="Your feedback helps us improve...",
-            height=100
+            height=100,
+            key="feedback_text"
         )
-        
+
         if st.button("Submit Feedback", use_container_width=True):
-            if feedback:
-                st.success("Thank you for your feedback!")
-                # Here you would save feedback to database
+            if feedback.strip():
+                try:
+                    db = st.session_state.get('db', ChatHistory())
+
+                    # Get the most recent interaction ID
+                    recent = db.get_recent_interactions(limit=1)
+                    interaction_id = None
+                    if recent:
+                        # Get the ID from the database
+                        import sqlite3
+                        conn = sqlite3.connect(db.db_path)
+                        cursor = conn.cursor()
+                        cursor.execute('SELECT MAX(id) FROM interactions')
+                        result = cursor.fetchone()
+                        interaction_id = result[0] if result[0] else None
+                        conn.close()
+
+                    # Save feedback
+                    db.save_feedback(
+                        interaction_id=interaction_id,
+                        rating=rating,
+                        comment=feedback.strip()
+                    )
+
+                    st.success(f"✅ Thank you for your {rating}-star feedback!")
+                    st.balloons()
+
+                except Exception as e:
+                    st.error(f"Error saving feedback: {e}")
             else:
                 st.warning("Please enter feedback first")
         

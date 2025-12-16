@@ -186,7 +186,7 @@ def render_dashboard():
     
     # Recent interactions
     st.markdown("### 💬 Recent Interactions")
-    
+
     recent_data = {
         'Time': ['2 min ago', '5 min ago', '12 min ago', '23 min ago', '1 hour ago'],
         'Department': ['IT', 'HR', 'Finance', 'IT', 'Legal'],
@@ -199,9 +199,82 @@ def render_dashboard():
         ],
         'Status': ['✅ Resolved', '✅ Resolved', '✅ Resolved', '⏳ Pending', '✅ Resolved']
     }
-    
+
     st.dataframe(
         pd.DataFrame(recent_data),
         use_container_width=True,
         hide_index=True
     )
+
+    st.markdown("---")
+
+    # User Feedback Section
+    st.markdown("### ⭐ User Feedback")
+
+    feedback_stats = db.get_feedback_statistics()
+    recent_feedback = db.get_recent_feedback(limit=5)
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("#### 📊 Feedback Summary")
+
+        feedback_col1, feedback_col2 = st.columns(2)
+        with feedback_col1:
+            st.markdown(f"""
+            <div class="metric-card">
+                <h2 style="color: #F59E0B;">{feedback_stats['avg_rating']}/5</h2>
+                <p>Average Rating</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with feedback_col2:
+            st.markdown(f"""
+            <div class="metric-card">
+                <h2 style="color: #3B82F6;">{feedback_stats['total_feedback']}</h2>
+                <p>Total Feedback</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+        # Rating distribution
+        if feedback_stats['distribution']:
+            st.markdown("#### Rating Distribution")
+            dist_df = pd.DataFrame([
+                {'Rating': f"{rating} ⭐", 'Count': count}
+                for rating, count in sorted(feedback_stats['distribution'].items(), reverse=True)
+            ])
+
+            fig = px.bar(
+                dist_df,
+                x='Rating',
+                y='Count',
+                color='Count',
+                color_continuous_scale='Blues'
+            )
+
+            fig.update_layout(
+                plot_bgcolor='#0E1117',
+                paper_bgcolor='#0E1117',
+                font=dict(color='#E5E7EB'),
+                showlegend=False,
+                height=250
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
+
+    with col2:
+        st.markdown("#### 💬 Recent Feedback")
+
+        if recent_feedback:
+            for timestamp, rating, comment, department, user_msg in recent_feedback:
+                stars = "⭐" * rating
+                st.markdown(f"""
+                <div class="source-box">
+                    <strong>{stars}</strong> ({rating}/5)<br>
+                    <strong>Department:</strong> {department or 'N/A'}<br>
+                    <em>"{comment}"</em><br>
+                    <small style="color: #6B7280;">{timestamp}</small>
+                </div>
+                """, unsafe_allow_html=True)
+        else:
+            st.info("No feedback submitted yet. Users can submit feedback from the sidebar!")

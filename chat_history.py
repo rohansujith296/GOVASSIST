@@ -112,19 +112,94 @@ class ChatHistory:
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()
-            
+
             cursor.execute('''
                 SELECT timestamp, department, user_message, bot_response, sentiment
                 FROM interactions
                 ORDER BY timestamp DESC
                 LIMIT ?
             ''', (limit,))
-            
+
             results = cursor.fetchall()
             conn.close()
-            
+
             return results
-            
+
         except Exception as e:
             logger.error(f"Error retrieving interactions: {e}")
+            return []
+
+    def get_feedback_statistics(self):
+        """Get feedback statistics including average rating and count"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+
+            # Get average rating and total feedback count
+            cursor.execute('''
+                SELECT
+                    COUNT(*) as total_feedback,
+                    AVG(rating) as avg_rating,
+                    MIN(rating) as min_rating,
+                    MAX(rating) as max_rating
+                FROM feedback
+            ''')
+
+            result = cursor.fetchone()
+
+            # Get rating distribution
+            cursor.execute('''
+                SELECT rating, COUNT(*) as count
+                FROM feedback
+                GROUP BY rating
+                ORDER BY rating
+            ''')
+
+            distribution = cursor.fetchall()
+            conn.close()
+
+            return {
+                'total_feedback': result[0] if result[0] else 0,
+                'avg_rating': round(result[1], 2) if result[1] else 0.0,
+                'min_rating': result[2] if result[2] else 0,
+                'max_rating': result[3] if result[3] else 0,
+                'distribution': {rating: count for rating, count in distribution}
+            }
+
+        except Exception as e:
+            logger.error(f"Error retrieving feedback statistics: {e}")
+            return {
+                'total_feedback': 0,
+                'avg_rating': 0.0,
+                'min_rating': 0,
+                'max_rating': 0,
+                'distribution': {}
+            }
+
+    def get_recent_feedback(self, limit: int = 10):
+        """Get recent feedback with associated interactions"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+
+            cursor.execute('''
+                SELECT
+                    f.timestamp,
+                    f.rating,
+                    f.comment,
+                    i.department,
+                    i.user_message
+                FROM feedback f
+                LEFT JOIN interactions i ON f.interaction_id = i.id
+                ORDER BY f.timestamp DESC
+                LIMIT ?
+            ''', (limit,))
+
+            results = cursor.fetchall()
+            conn.close()
+
+            return results
+
+        except Exception as e:
+            logger.error(f"Error retrieving recent feedback: {e}")
             return []
